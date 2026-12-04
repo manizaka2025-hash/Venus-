@@ -39,15 +39,22 @@ HEAD, BODY = "Space Grotesk", "Inter"
 # ---------------------------------------------------------------- timeline
 # Times (s) come from the silence gaps in the voiceover.
 T = dict(
-    hook_day=2.2, hook_year=4.3, hook_out=6.2,          # "...one day lasts longer than a whole year?"
-    e_day0=7.66, e_day1=11.2,                           # "a day is one full spin ... about 24 hours"
-    e_year0=12.38, e_year1=17.0,                        # "A year is one full trip ... 365 days"
-    venus_on=17.95,                                     # "But on Venus..."
-    race0=19.32, race1=31.9,                            # clock 0 -> 225
-    v_day_val=25.2, v_year_val=30.2,                    # "...243 Earth days" / "...225 Earth days"
-    impact=31.9, done_txt=32.56, loading_txt=34.64,
-    birthday=37.9, day_done=40.05,                      # clock 225 -> 243 ends on "...before the day ends!"
-    end=40.72,                                          # "Follow for more..."
+    # word times from animation/words.py (VO = audio/voiceover.mp3)
+    hook_day=3.44,                  # "...where ONE DAY lasts..."
+    hook_year=5.21,                 # "...a WHOLE YEAR?"  ("?" pops on "year" 5.61)
+    hook_out=6.5,                   # gap before "On Earth"
+    e_day0=8.31, e_day1=10.90,      # one spin: "ONE full spin on our axis" -> lands on "twenty-four"
+    e_year0=13.08, e_year1=17.07,   # one orbit: "ONE full trip around the Sun" -> lands on "...sixty-five DAYS"
+    venus_on=17.95,                 # "BUT on Venus" (panel lights up by "Venus")
+    race0=19.32, race1=31.90,       # "THINGS get strange" -> end of "...twenty-five Earth days"
+    v_day_val=25.45,                # "about TWO hundred forty-three"
+    v_year_val=29.96,               # "Only TWO hundred twenty-five"
+    impact=31.90,
+    done_txt=33.29,                 # "So Venus FINISHES its year"
+    loading_txt=36.09,              # "...a SINGLE DAY"
+    birthday=38.06,                 # "...your BIRTHDAY"
+    day_done=39.90,                 # "...before the day ENDS!"
+    end=40.72,                      # "FOLLOW for more..."
 )
 
 
@@ -153,8 +160,8 @@ def earth_state(t, spin_rev, spin_rate):
         st["dl"] = ("%d%%" % (st["dp"] * 100) if st["dp"] < 1 else "✓ 1 SPIN") if t < T["e_year0"] else "×%d" % int(d)
         st["yp"] = yearp
         st["yl"] = "" if t < T["e_year0"] else ("%d%%" % (yearp * 100) if yearp < 1 else "✓ 1 ORBIT")
-        st["dayv"] = "~24 hrs" if t >= T["e_day1"] - 0.6 else "?"
-        st["yearv"] = "365 days" if t >= T["e_year1"] - 1.4 else "?"
+        st["dayv"] = "~24 hrs" if t >= 10.96 else "?"            # "TWENTY-FOUR"
+        st["yearv"] = "365 days" if t >= 15.46 else "?"          # "THREE hundred"
     else:
         r = race_days(t)
         st.update(orbit=P0E + r / 365, trail0=P0E, trail=r / 365, dayv="~24 hrs", yearv="365 days",
@@ -407,11 +414,11 @@ def headline(t):
             a *= 1 - prog(t, t_out - 0.25, t_out)
         return (s, col, a, 6 * (1 - ease_out(prog(t, t_in, t_in + 0.3))))
     L1, L2 = [], []
-    L1.append(line("1 DAY = 1 SPIN = ~24 HRS", EARTH, T["e_day0"] + 0.2, T["venus_on"]))
-    L2.append(line("1 YEAR = 1 ORBIT = 365 DAYS", EARTH, T["e_year0"] + 0.2, T["venus_on"]))
-    L1.append(line("BUT ON VENUS…", VENUS, T["venus_on"] + 0.1, T["race0"] + 1.9))
-    L1.append(line("1 SPIN = 243 EARTH DAYS", VENUS, T["race0"] + 1.9, T["impact"]))
-    L2.append(line("1 ORBIT = 225 EARTH DAYS", VENUS, 27.9, T["impact"]))
+    L1.append(line("1 DAY = 1 SPIN = ~24 HRS", EARTH, 7.86, T["venus_on"] - 0.4))   # "a DAY is"
+    L2.append(line("1 YEAR = 1 ORBIT = 365 DAYS", EARTH, 12.62, T["venus_on"] - 0.4))   # "A YEAR is"
+    L1.append(line("BUT ON VENUS…", VENUS, 17.95, 23.58))
+    L1.append(line("1 SPIN = 243 EARTH DAYS", VENUS, 23.58, T["done_txt"]))   # "one full ROTATION"
+    L2.append(line("1 ORBIT = 225 EARTH DAYS", VENUS, 27.99, T["done_txt"]))   # "Its TRIP around"
     L1.append(line("YEAR: COMPLETE!", GREEN, T["done_txt"], T["end"]))
     L2.append(line("DAY STILL LOADING…", VENUS, T["loading_txt"], T["end"]))
     L1.append(line("ON VENUS, 1 DAY > 1 YEAR", VENUS, T["end"]))
@@ -420,41 +427,50 @@ def headline(t):
 
 
 # ---------------------------------------------------------------- camera
-# Keyframes: (time, centre x, centre y, zoom, tilt-x deg, tilt-y deg), storyboard units.
-# Each segment eases in/out. Panels: Earth y 128-302, clock y 306-334, Venus y 340-514.
-CAM_KEYS = [
-    (0.0, 180, 320, 0.92, 4.0, -2.5),    # hook: wide, slow push in
-    (6.0, 180, 320, 1.00, 2.5, -1.5),
-    (7.6, 222, 205, 1.75, 1.5, 3.0),     # day beat: Earth spin close-up
-    (11.4, 226, 207, 1.92, 1.0, 3.5),
-    (12.6, 145, 214, 1.45, 2.5, -3.0),   # year beat: Earth orbit
-    (16.9, 150, 220, 1.52, 2.0, -3.5),
-    (18.3, 180, 330, 1.00, 0.0, 0.0),    # "But on Venus": pull out
-    (19.3, 182, 392, 1.22, -2.0, 2.0),   # look at Venus
-    (25.0, 180, 345, 0.99, 1.5, -1.0),   # race: both panels in view
-    (31.6, 180, 352, 1.02, 1.0, 1.0),
-    (32.1, 118, 440, 1.70, -2.5, 3.0),   # payoff punch-in: Venus orbit + tag
-    (36.6, 132, 452, 1.82, -2.0, 2.0),
-    (37.7, 112, 438, 1.92, -1.5, 3.5),   # birthday confetti
-    (39.1, 120, 474, 1.72, -3.0, -2.0),  # day bar finishing
-    (40.6, 180, 320, 0.97, 0.0, 0.0),    # end card: pull out
-    (45.0, 180, 320, 0.99, 1.5, -1.0),
+# Shot list, cued to words (times from animation/words.py).
+# (move start, arrive, centre x, centre y, zoom, tilt-x deg, tilt-y deg), storyboard units.
+# The camera eases from the previous pose between start and arrive, then holds with a slow push.
+# Geometry: Earth panel y 128-302 (orbit 78,210 | spin 212,210 | values ~305,210 | bars y 278)
+#           Venus panel y 340-514 (orbit 78,422 | spin 212,422 | values ~305,422 | bars y 490)
+CAM_START = (180, 320, 0.92, 4.0, -2.5)
+CAM_SHOTS = [
+    (0.00, 6.40, 180, 320, 1.00, 2.5, -1.5),    # hook: slow push in under the title
+    (6.55, 7.03, 180, 216, 1.06, 2.0, 2.0),     # "On EARTH"            -> Earth panel
+    (8.00, 8.96, 214, 208, 1.95, 1.0, 3.5),     # "one full SPIN"       -> Earth spin close-up
+    (10.35, 10.96, 252, 210, 1.70, 1.5, 2.5),   # "TWENTY-FOUR hours"   -> spin + value
+    (12.38, 13.71, 92, 212, 1.75, 2.5, -3.0),   # "one full TRIP"       -> Earth orbit
+    (14.20, 14.78, 82, 212, 1.90, 2.0, -3.5),   # "around the SUN"      -> tighter on Sun
+    (15.30, 16.32, 180, 218, 1.06, 2.0, -1.0),  # "SIXTY-FIVE days"     -> whole Earth panel
+    (17.80, 18.35, 180, 428, 1.06, -2.0, 2.0),  # "But on VENUS"        -> Venus panel
+    (19.32, 20.11, 180, 330, 0.98, 3.5, -4.0),  # "things get STRANGE"  -> wide, dutch tilt
+    (21.30, 21.99, 214, 420, 1.95, -1.0, 3.5),  # "It spins so SLOWLY"  -> Venus spin close-up
+    (24.36, 25.45, 262, 422, 1.60, -1.5, 2.5),  # "about TWO hundred forty-three" -> spin + value
+    (27.80, 28.30, 92, 424, 1.75, -2.5, -3.0),  # "Its trip AROUND the Sun" -> Venus orbit
+    (29.52, 30.28, 180, 432, 1.06, -1.5, 1.5),  # "Only two HUNDRED twenty-five" -> panel, bars racing
+    (31.90, 32.30, 118, 442, 1.75, -2.5, 3.0),  # impact / "So Venus finishes its YEAR" -> orbit + tag
+    (34.64, 35.25, 150, 462, 1.55, -2.0, -2.0), # "before it FINISHES a single day" -> spin + day bar
+    (37.38, 38.06, 124, 442, 1.95, -1.5, 3.5),  # "your BIRTHDAY"       -> tag + confetti
+    (38.78, 39.63, 100, 486, 1.90, -3.0, -2.0), # "before the DAY ends" -> day bar completing
+    (40.50, 41.19, 180, 320, 0.97, 0.0, 0.0),   # "FOLLOW for more"     -> end card wide
 ]
 
 
 def camera(t):
-    keys = CAM_KEYS
-    if t <= keys[0][0]:
-        k = keys[0][1:]
-    elif t >= keys[-1][0]:
-        k = keys[-1][1:]
-    else:
-        for a, b in zip(keys, keys[1:]):
-            if a[0] <= t <= b[0]:
-                u = ease_io(prog(t, a[0], b[0]))
-                k = tuple(x + (y - x) * u for x, y in zip(a[1:], b[1:]))
-                break
-    cx, cy, z, rx, ry = k
+    pose = CAM_START
+    held_since = 0.0
+    for start, arrive, *target in CAM_SHOTS:
+        if t >= arrive:
+            pose, held_since = tuple(target), arrive
+        elif t >= start:
+            u = ease_io(prog(t, start, arrive))
+            pose = tuple(x + (y - x) * u for x, y in zip(pose, target))
+            held_since = None
+            break
+        else:
+            break
+    cx, cy, z, rx, ry = pose
+    if held_since is not None:                    # gentle push while holding
+        z *= 1 + 0.012 * min(t - held_since, 3.0)
     # subtle handheld drift
     cx += 0.7 * math.sin(t * 0.9) + 0.35 * math.sin(t * 2.3 + 1.0)
     cy += 0.6 * math.sin(t * 0.7 + 2.0) + 0.3 * math.sin(t * 1.9)
