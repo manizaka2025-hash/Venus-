@@ -110,6 +110,8 @@ class Spin:
 
     def at(self, t):
         dt = 1 / FPS
+        if t < self.t - 1e-9:
+            self.t, self.rev, self.rate = 0.0, 0.0, 0.0
         while self.t < t - 1e-9:
             self.t += dt
             self.rate = earth_spin_rate(self.t)
@@ -417,20 +419,103 @@ def headline(t):
     return L1, L2
 
 
-# ---------------------------------------------------------------- frame
+# ---------------------------------------------------------------- camera
+# Keyframes: (time, centre x, centre y, zoom, tilt-x deg, tilt-y deg), storyboard units.
+# Each segment eases in/out. Panels: Earth y 128-302, clock y 306-334, Venus y 340-514.
+CAM_KEYS = [
+    (0.0, 180, 320, 0.92, 4.0, -2.5),    # hook: wide, slow push in
+    (6.0, 180, 320, 1.00, 2.5, -1.5),
+    (7.6, 222, 205, 1.75, 1.5, 3.0),     # day beat: Earth spin close-up
+    (11.4, 226, 207, 1.92, 1.0, 3.5),
+    (12.6, 145, 214, 1.45, 2.5, -3.0),   # year beat: Earth orbit
+    (16.9, 150, 220, 1.52, 2.0, -3.5),
+    (18.3, 180, 330, 1.00, 0.0, 0.0),    # "But on Venus": pull out
+    (19.3, 182, 392, 1.22, -2.0, 2.0),   # look at Venus
+    (25.0, 180, 345, 0.99, 1.5, -1.0),   # race: both panels in view
+    (31.6, 180, 352, 1.02, 1.0, 1.0),
+    (32.1, 118, 440, 1.70, -2.5, 3.0),   # payoff punch-in: Venus orbit + tag
+    (36.6, 132, 452, 1.82, -2.0, 2.0),
+    (37.7, 112, 438, 1.92, -1.5, 3.5),   # birthday confetti
+    (39.1, 120, 474, 1.72, -3.0, -2.0),  # day bar finishing
+    (40.6, 180, 320, 0.97, 0.0, 0.0),    # end card: pull out
+    (45.0, 180, 320, 0.99, 1.5, -1.0),
+]
+
+
+def camera(t):
+    keys = CAM_KEYS
+    if t <= keys[0][0]:
+        k = keys[0][1:]
+    elif t >= keys[-1][0]:
+        k = keys[-1][1:]
+    else:
+        for a, b in zip(keys, keys[1:]):
+            if a[0] <= t <= b[0]:
+                u = ease_io(prog(t, a[0], b[0]))
+                k = tuple(x + (y - x) * u for x, y in zip(a[1:], b[1:]))
+                break
+    cx, cy, z, rx, ry = k
+    # subtle handheld drift
+    cx += 0.7 * math.sin(t * 0.9) + 0.35 * math.sin(t * 2.3 + 1.0)
+    cy += 0.6 * math.sin(t * 0.7 + 2.0) + 0.3 * math.sin(t * 1.9)
+    return dict(cx=cx, cy=cy, z=z, rx=rx, ry=ry)
+
+
+def apply_cam(cr, cam, k=1.0):
+    """k = parallax depth: 0 = infinitely far, 1 = scene plane, >1 = in front."""
+    z = max(0.2, 1 + (cam["z"] - 1) * k)
+    cr.translate(180, 320)
+    cr.scale(z, z)
+    cr.translate(-(180 + (cam["cx"] - 180) * k), -(320 + (cam["cy"] - 320) * k))
+
+
+# ---------------------------------------------------------------- bokeh
+random.seed(11)
+BOKEH_COLS = [EARTH, VENUS, SUN, TXT, hexc("#8FB8FF")]
+BOKEH_BACK = [(random.uniform(-80, 440), random.uniform(-120, 760), random.uniform(8, 26),
+               random.choice(BOKEH_COLS), random.uniform(0.05, 0.13), random.uniform(0, 6.28),
+               random.uniform(0.15, 0.4)) for _ in range(26)]
+BOKEH_FRONT = [(x, random.uniform(-40, 680), random.uniform(28, 60), random.choice(BOKEH_COLS),
+                random.uniform(0.04, 0.08), random.uniform(0, 6.28), random.uniform(0.1, 0.25))
+               for x in [random.choice([random.uniform(-40, 40), random.uniform(320, 400)]) for _ in range(9)]]
+
+
+def draw_bokeh(cr, discs, t):
+    for x, y, r, col, a, ph, sp in discs:
+        x += 14 * math.sin(t * sp + ph)
+        y += 10 * math.sin(t * sp * 0.7 + ph * 2) - 4 * t * sp
+        a *= 0.75 + 0.25 * math.sin(t * sp * 3 + ph)
+        g = cairo.RadialGradient(x, y, 0, x, y, r)
+        g.add_color_stop_rgba(0.0, col[0], col[1], col[2], a * 0.65)
+        g.add_color_stop_rgba(0.82, col[0], col[1], col[2], a * 0.85)
+        g.add_color_stop_rgba(0.93, col[0], col[1], col[2], a * 1.25)   # bright rim, lens-like
+        g.add_color_stop_rgba(1.0, col[0], col[1], col[2], 0)
+        cr.set_source(g)
+        cr.arc(x, y, r, 0, 2 * math.pi)
+        cr.fill()
+
+
+# ---------------------------------------------------------------- layers
 SPIN = Spin()
 
 
-def render(t, surf):
-    cr = cairo.Context(surf)
-    cr.scale(S, S)
+def draw_background(cr, t, cam):
     src(cr, SPACE)
     cr.paint()
+    cr.save()
+    apply_cam(cr, cam, 0.25)
     for x, y, r, a, ph in STARS:
         cr.set_source_rgba(1, 1, 1, a * (0.75 + 0.25 * math.sin(t * 1.3 + ph)))
         cr.arc(x, y, r, 0, 2 * math.pi)
         cr.fill()
+    cr.restore()
+    cr.save()
+    apply_cam(cr, cam, 0.5)
+    draw_bokeh(cr, BOKEH_BACK, t)
+    cr.restore()
 
+
+def draw_world(cr, t):
     rev, rate = SPIN.at(t)
     E = earth_state(t, rev, rate)
     V = venus_state(t)
@@ -439,44 +524,36 @@ def render(t, surf):
 
     # clock pill
     d = clock(t)
-    if t >= T["race0"]:
-        d = race_days(t)
     ticking = d is not None and (T["e_year0"] < t < T["e_year1"] or T["race0"] < t < T["day_done"])
     pa = fade(t, T["hook_out"], 0.4)
-    cr.push_group()
-    rrect(cr, 95, 306, 170, 28, 14)
-    src(cr, PILLBG)
-    cr.fill_preserve()
-    src(cr, TXT if ticking else LINE, 0.55 if ticking else 1)
-    cr.set_line_width(1)
-    cr.stroke()
-    num = "—" if d is None else "%d" % int(d)
-    w1 = text(cr, "EARTH DAYS PASSED ", 0, -100, 8, MUTED, bold=True, spacing=0.8)
-    cr.select_font_face(HEAD, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    cr.set_font_size(13)
-    w2 = cr.text_extents("888").x_advance
-    x0 = 180 - (w1 + w2) / 2
-    text(cr, "EARTH DAYS PASSED ", x0, 324, 8, MUTED, bold=True, spacing=0.8)
-    text(cr, num, x0 + w1, 325, 13, TXT, font=HEAD, bold=True)
-    cr.pop_group_to_source()
-    cr.paint_with_alpha(pa)
+    if pa > 0:
+        cr.push_group()
+        rrect(cr, 95, 306, 170, 28, 14)
+        src(cr, PILLBG)
+        cr.fill_preserve()
+        src(cr, TXT if ticking else LINE, 0.55 if ticking else 1)
+        cr.set_line_width(1)
+        cr.stroke()
+        num = "—" if d is None else "%d" % int(d)
+        w1 = text(cr, "EARTH DAYS PASSED ", 0, -100, 8, MUTED, bold=True, spacing=0.8)
+        cr.select_font_face(HEAD, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(13)
+        w2 = cr.text_extents("888").x_advance
+        x0 = 180 - (w1 + w2) / 2
+        text(cr, "EARTH DAYS PASSED ", x0, 324, 8, MUTED, bold=True, spacing=0.8)
+        text(cr, num, x0 + w1, 325, 13, TXT, font=HEAD, bold=True)
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(pa)
 
-    # headline zone
-    L1, L2 = headline(t)
-    for lines, y in ((L1, 102), (L2, 121)):
-        for s, col, a, dy in lines:
-            if a > 0.001:
-                text(cr, s, 180, y + dy, 14.5, col, font=HEAD, bold=True, anchor="center", alpha=a)
-
-    # HAPPY NEW YEAR tag + birthday confetti (Venus orbit completion point)
-    if t >= T["impact"] and t < T["end"] + 0.5:
+    # HAPPY NEW YEAR / BIRTHDAY tag + confetti at the Venus orbit completion point
+    if T["impact"] <= t < T["end"] + 0.5:
         vx, vy = orbit_xy(78, 340 + 82, 60, 42, P0V)
         a = back_out(prog(t, T["impact"], T["impact"] + 0.45)) if t < T["impact"] + 0.45 else 1
         a_out = 1 - prog(t, T["end"] - 0.2, T["end"] + 0.3)
-        sc = clamp(a, 0, 1.3)
+        sc = max(0.01, clamp(a, 0, 1.3))
         cr.save()
         cr.translate(vx - 14, vy + 22)
-        cr.scale(max(sc, 0.01), max(sc, 0.01))
+        cr.scale(sc, sc)
         label = "HAPPY BIRTHDAY!" if t >= T["birthday"] else "HAPPY NEW YEAR!"
         cr.select_font_face(BODY, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(8)
@@ -502,12 +579,13 @@ def render(t, surf):
                 cr.fill()
                 cr.restore()
 
-    # hook scrim + title
+
+def draw_overlay(cr, t):
+    """Flat graphics layer: not moved by the camera, not blurred."""
     sa = 0.55 * (1 - prog(t, T["hook_out"], T["hook_out"] + 0.5))
     if sa > 0:
-        cr.rectangle(0, 122, 360, 400)
         src(cr, SPACE, sa)
-        cr.fill()
+        cr.paint()
         ta = 1 - prog(t, T["hook_out"] - 0.1, T["hook_out"] + 0.3)
         for s_, y, t_in in (("1 DAY >", 300, T["hook_day"]), ("1 YEAR", 350, T["hook_year"])):
             if t < t_in:
@@ -527,32 +605,144 @@ def render(t, surf):
                 cr.restore()
             cr.restore()
 
-    # quick white flash on the payoff impact
+    # headline: dark backing band so it stays readable over the moving scene
+    L1, L2 = headline(t)
+    vis = max([a for _, _, a, _ in L1 + L2] + [0])
+    if vis > 0:
+        g = cairo.LinearGradient(0, 70, 0, 150)
+        g.add_color_stop_rgba(0, *SPACE[:3], 0)
+        g.add_color_stop_rgba(0.3, *SPACE[:3], 0.75 * vis)
+        g.add_color_stop_rgba(0.75, *SPACE[:3], 0.75 * vis)
+        g.add_color_stop_rgba(1, *SPACE[:3], 0)
+        cr.set_source(g)
+        cr.rectangle(0, 70, 360, 80)
+        cr.fill()
+    for lines, y in ((L1, 104), (L2, 123)):
+        for s, col, a, dy in lines:
+            if a > 0.001:
+                text(cr, s, 180, y + dy, 14.5, col, font=HEAD, bold=True, anchor="center", alpha=a)
+
     fl = 1 - prog(t, T["impact"], T["impact"] + 0.25)
-    if 0 < fl < 1 and t >= T["impact"]:
+    if t >= T["impact"] and fl > 0:
         cr.set_source_rgba(1, 1, 1, 0.18 * fl)
         cr.paint()
-
-    # fade from black at the very start
     fb = 1 - prog(t, 0, 0.25)
     if fb > 0:
         src(cr, SPACE, fb)
         cr.paint()
 
 
+# ---------------------------------------------------------------- post (lens)
+import numpy as np                                   # noqa: E402
+from PIL import Image, ImageFilter                   # noqa: E402
+
+_yy, _xx = np.mgrid[0:H, 0:W].astype(np.float32)
+_D = np.sqrt(((_xx - W / 2) / (W / 2)) ** 2 + ((_yy - H / 2) / (H / 2)) ** 2)
+
+
+def _smooth(e0, e1, x):
+    u = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return u * u * (3 - 2 * u)
+
+
+FOCUS = _smooth(0.30, 0.85, _D)[..., None]           # 0 in the focus zone, 1 at the edges
+VIGNETTE = (1 - 0.62 * _smooth(0.45, 1.30, _D))[..., None]
+del _yy, _xx
+SPACE_BGRA = tuple(int(c * 255) for c in (SPACE[2], SPACE[1], SPACE[0])) + (255,)
+
+
+def persp_coeffs(rx_deg, ry_deg, over=None, f=2400.0):
+    if over is None:
+        over = 1 + 0.01 * (abs(rx_deg) + abs(ry_deg))
+    rx, ry = math.radians(rx_deg), math.radians(ry_deg)
+    src_pts, dst_pts = [], []
+    for x, y in ((-W / 2, -H / 2), (W / 2, -H / 2), (W / 2, H / 2), (-W / 2, H / 2)):
+        x1, z1 = x * math.cos(ry), -x * math.sin(ry)
+        y2, z2 = y * math.cos(rx) - z1 * math.sin(rx), y * math.sin(rx) + z1 * math.cos(rx)
+        k = f / (f + z2) * over
+        dst_pts.append((x1 * k + W / 2, y2 * k + H / 2))
+        src_pts.append((x + W / 2, y + H / 2))
+    A, B = [], []
+    for (xo, yo), (xi, yi) in zip(dst_pts, src_pts):
+        A.append([xo, yo, 1, 0, 0, 0, -xi * xo, -xi * yo])
+        A.append([0, 0, 0, xo, yo, 1, -yi * xo, -yi * yo])
+        B += [xi, yi]
+    return np.linalg.solve(np.array(A, float), np.array(B, float)).tolist()
+
+
+def lens(scene, overlay, cam):
+    sharp = np.frombuffer(scene.get_data(), np.uint8).reshape(H, W, 4)
+    img = Image.frombuffer("RGBA", (W, H), sharp.tobytes(), "raw", "RGBA", 0, 1)
+    # depth of field: stronger when the camera is pushed in
+    blur = img.resize((W // 2, H // 2), Image.BILINEAR).filter(ImageFilter.GaussianBlur(5 + 4 * clamp(cam["z"] - 1)))
+    blur = np.asarray(blur.resize((W, H), Image.BILINEAR), np.float32)
+    strength = 0.3 + 0.7 * clamp((cam["z"] - 1.05) / 0.5)
+    m = FOCUS * strength
+    out = sharp.astype(np.float32) * (1 - m) + blur * m
+    # subtle perspective
+    img = Image.fromarray(out.clip(0, 255).astype(np.uint8), "RGBA")
+    img = img.transform((W, H), Image.PERSPECTIVE, persp_coeffs(cam["rx"], cam["ry"]),
+                        Image.BICUBIC, fillcolor=SPACE_BGRA)
+    out = np.asarray(img, np.float32) * VIGNETTE
+    # flat overlay (premultiplied BGRA)
+    ov = np.frombuffer(overlay.get_data(), np.uint8).reshape(H, W, 4).astype(np.float32)
+    out = out * (1 - ov[..., 3:4] / 255) + ov
+    out[..., 3] = 255
+    return out.clip(0, 255).astype(np.uint8).tobytes()
+
+
+# ---------------------------------------------------------------- frame
+_SURF = {}
+
+
+def frame(t):
+    if not _SURF:
+        _SURF["scene"] = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+        _SURF["over"] = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    scene, over = _SURF["scene"], _SURF["over"]
+    cam = camera(t)
+
+    cr = cairo.Context(scene)
+    cr.scale(S, S)
+    draw_background(cr, t, cam)
+    cr.save()
+    apply_cam(cr, cam, 1.0)
+    draw_world(cr, t)
+    cr.restore()
+    cr.save()
+    apply_cam(cr, cam, 1.6)
+    draw_bokeh(cr, BOKEH_FRONT, t)
+    cr.restore()
+    scene.flush()
+
+    cr = cairo.Context(over)
+    cr.set_operator(cairo.OPERATOR_CLEAR)
+    cr.paint()
+    cr.set_operator(cairo.OPERATOR_OVER)
+    cr.scale(S, S)
+    draw_overlay(cr, t)
+    over.flush()
+    return lens(scene, over, cam)
+
+
+def _frame_i(i):
+    return frame(i / FPS)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stills", nargs="*", type=float)
     ap.add_argument("--out", default=os.path.join(OUT, "venus_reel_v1.mp4"))
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
 
     if args.stills:
         os.makedirs(os.path.join(OUT, "stills"), exist_ok=True)
         for t in sorted(args.stills):
-            render(t, surf)
-            surf.write_to_png(os.path.join(OUT, "stills", "t%05.2f.png" % t))
+            data = frame(t)
+            Image.frombuffer("RGBA", (W, H), data, "raw", "BGRA", 0, 1).convert("RGB").save(
+                os.path.join(OUT, "stills", "t%05.2f.png" % t))
         return
 
     n = int(TOTAL * FPS)
@@ -563,12 +753,12 @@ def main():
            "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
            "-c:a", "aac", "-b:a", "192k", "-t", str(TOTAL), "-movflags", "+faststart", args.out]
     ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    for i in range(n):
-        render(i / FPS, surf)
-        surf.flush()
-        ff.stdin.write(bytes(surf.get_data()))
-        if i % 150 == 0:
-            print(f"frame {i}/{n}", file=sys.stderr)
+    import multiprocessing as mp
+    with mp.get_context("fork").Pool(args.jobs) as pool:
+        for i, data in enumerate(pool.imap(_frame_i, range(n), chunksize=15)):
+            ff.stdin.write(data)
+            if i % 150 == 0:
+                print(f"frame {i}/{n}", file=sys.stderr)
     ff.stdin.close()
     sys.exit(ff.wait())
 
