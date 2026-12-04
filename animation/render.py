@@ -217,6 +217,7 @@ def text(cr, s, x, y, size, color, font=BODY, bold=False, anchor="left", alpha=1
     else:
         cr.move_to(x, y)
         cr.show_text(s)
+    cr.new_path()   # show_text leaves a current point; don't let the next arc join to it
     return width
 
 
