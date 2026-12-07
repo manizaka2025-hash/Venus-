@@ -1,0 +1,37 @@
+
+name: Render Venus Reel
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ffmpeg \
+            libcairo2-dev \
+            pkg-config \
+            python3-dev
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install numpy pillow pycairo
+
+      - name: Render MP4
+        run: |
+          python3 animation/render_v2.py
+
+      - name: Upload MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: venus-reel-v2
+          path: output/venus_reel_v2.mp4
+          retention-days: 7

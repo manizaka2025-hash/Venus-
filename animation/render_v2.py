@@ -637,8 +637,7 @@ def cues(t):
     C = [(c + (HEAD,)) if len(c) == 6 else c for c in C]
     # big numbers
     C += [("~24 HOURS", 500, 36, EARTH, Wd["twentyfour"], 12.3, HEAD),
-          ("365 DAYS", 480, 36, EARTH, Wd["sixtyfive"], 17.85, HEAD),
-          ("243 EARTH DAYS", 500, 30, VENUS, Wd["fortythree"], 27.7, HEAD),
+           ("243 EARTH DAYS", 500, 30, VENUS, Wd["fortythree"], 27.7, HEAD),
           ("1 VENUS DAY =", 470, 11, MUTED, Wd["fortythree"] - 0.15, 27.7, BODY),
           ("225 EARTH DAYS", 480, 30, VENUS, Wd["twentyfive"], 32.1, HEAD),
           ("1 VENUS YEAR =", 450, 11, MUTED, Wd["twentyfive"] - 0.15, 32.1, BODY)]
